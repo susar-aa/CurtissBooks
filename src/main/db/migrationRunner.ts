@@ -23,6 +23,7 @@ import { migration021 } from './migrations/021_cheque_bounce_fee';
 import { migration022 } from './migrations/022_fund_category_hierarchy';
 import { migration023 } from './migrations/023_user_pin_authentication';
 import { migration024 } from './migrations/024_opening_balances_indexing';
+import { migration025 } from './migrations/025_seed_missing_chart_of_accounts';
 
 const MIGRATIONS = [
   migration001,
@@ -49,6 +50,7 @@ const MIGRATIONS = [
   migration022,
   migration023,
   migration024,
+  migration025,
 ];
 
 export function runMigrations(db: Database.Database): void {

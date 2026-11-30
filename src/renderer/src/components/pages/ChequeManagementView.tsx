@@ -30,6 +30,7 @@ import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
 import { Input } from '../ui/Input';
 import { useToast } from '../ui/Toast';
+import { cn } from '../../lib/utils';
 import {
   ChequeRecord,
   ChequeAuditLog,
@@ -218,8 +219,13 @@ export const ChequeManagementView: React.FC<ChequeManagementViewProps> = ({
       toastError('Validation Error', 'Please enter a valid positive amount.');
       return;
     }
-    if (!recvChequeNumber.trim() || !recvPayerName.trim() || !recvIssuingBank.trim()) {
+    const cleanCheque = recvChequeNumber.trim();
+    if (!cleanCheque || !recvPayerName.trim() || !recvIssuingBank.trim()) {
       toastError('Validation Error', 'Cheque number, payer name, and issuing bank are required.');
+      return;
+    }
+    if (!/^\d{6}$/.test(cleanCheque)) {
+      toastError('Validation Error', 'Cheque number must be exactly 6 digits (e.g. 104829).');
       return;
     }
 
@@ -322,8 +328,13 @@ export const ChequeManagementView: React.FC<ChequeManagementViewProps> = ({
       toastError('Validation Error', 'Please enter a valid positive amount.');
       return;
     }
-    if (!issueChequeNumber.trim() || !issuePayeeName.trim() || !issueBankId) {
+    const cleanCheque = issueChequeNumber.trim();
+    if (!cleanCheque || !issuePayeeName.trim() || !issueBankId) {
       toastError('Validation Error', 'Cheque number, payee name, and issuing bank account are required.');
+      return;
+    }
+    if (!/^\d{6}$/.test(cleanCheque)) {
+      toastError('Validation Error', 'Cheque number must be exactly 6 digits (e.g. 700124).');
       return;
     }
 
@@ -510,13 +521,8 @@ export const ChequeManagementView: React.FC<ChequeManagementViewProps> = ({
             <CreditCard className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100 flex items-center space-x-2">
-              <span>{t('cheques.title', 'Cheque Management')}</span>
-              {activeYear && (
-                <span className="px-2 py-0.5 rounded-full text-xs font-mono font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                  {activeYear.year_name}
-                </span>
-              )}
+            <h1 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+              {t('cheques.title', 'Cheque Management')}
             </h1>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
               {t('cheques.subtitle', 'Register, deposit, present, clear, and reconcile inward & outward school cheques.')}
@@ -628,249 +634,134 @@ export const ChequeManagementView: React.FC<ChequeManagementViewProps> = ({
         </div>
       </div>
 
-      {/* KPI Summary Cards */}
-      {summary && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* Filter Toolbar */}
+      <div className="p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xs space-y-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Search Input */}
+          <div className="relative flex-1 min-w-[240px]">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="text"
+              placeholder={
+                activeTab === 'received'
+                  ? 'Search cheque #, payer, issuing bank...'
+                  : 'Search cheque #, payee, bank, ref...'
+              }
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-8 py-1.5 text-xs rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-hidden focus:ring-1 focus:ring-zinc-950 dark:focus:ring-zinc-100"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Date Filters */}
+          <div className="flex items-center space-x-1.5 text-xs text-zinc-500">
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="px-2.5 py-1.5 text-xs rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-1 focus:ring-zinc-950"
+              title="From Date"
+            />
+            <span className="text-zinc-400">to</span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="px-2.5 py-1.5 text-xs rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-1 focus:ring-zinc-950"
+              title="To Date"
+            />
+            {(dateFrom || dateTo) && (
+              <button
+                onClick={() => {
+                  setDateFrom('');
+                  setDateTo('');
+                }}
+                className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                title="Clear Dates"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Status Filter Pills */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
+          <span className="text-[11px] font-semibold text-zinc-400 mr-1 flex items-center">
+            <Filter className="w-3 h-3 mr-1" />
+            Status:
+          </span>
+
           {activeTab === 'received' ? (
             <>
-              <Card className="border-l-4 border-l-emerald-500 shadow-xs">
-                <CardContent className="p-3.5 space-y-1">
-                  <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider flex items-center justify-between">
-                    <span>Total Received</span>
-                    <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-500" />
-                  </span>
-                  <div className="text-xl font-bold font-mono text-zinc-900 dark:text-zinc-100">
-                    Rs. {formatLKR(summary.received_total_amount_cents)}
-                  </div>
-                  <div className="text-[11px] text-zinc-500">{summary.received_total_count} inward cheques recorded</div>
-                </CardContent>
-              </Card>
-
-              <Card className="border-l-4 border-l-amber-500 shadow-xs">
-                <CardContent className="p-3.5 space-y-1">
-                  <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider flex items-center justify-between">
-                    <span>Pending Deposit (In Hand)</span>
-                    <Clock className="w-3.5 h-3.5 text-amber-500" />
-                  </span>
-                  <div className="text-xl font-bold font-mono text-amber-600 dark:text-amber-400">
-                    Rs. {formatLKR(summary.received_pending_amount_cents)}
-                  </div>
-                  <div className="text-[11px] text-zinc-500">{summary.received_pending_count} cheques awaiting banking</div>
-                </CardContent>
-              </Card>
-
-              <Card className="border-l-4 border-l-blue-500 shadow-xs">
-                <CardContent className="p-3.5 space-y-1">
-                  <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider flex items-center justify-between">
-                    <span>Deposited (Awaiting Clearance)</span>
-                    <Building2 className="w-3.5 h-3.5 text-blue-500" />
-                  </span>
-                  <div className="text-xl font-bold font-mono text-blue-600 dark:text-blue-400">
-                    Rs. {formatLKR(summary.received_deposited_amount_cents)}
-                  </div>
-                  <div className="text-[11px] text-zinc-500">{summary.received_deposited_count} cheques in banking process</div>
-                </CardContent>
-              </Card>
-
-              <Card className="border-l-4 border-l-purple-500 shadow-xs">
-                <CardContent className="p-3.5 space-y-1">
-                  <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider flex items-center justify-between">
-                    <span>Cleared (Realized)</span>
-                    <CheckCircle2 className="w-3.5 h-3.5 text-purple-500" />
-                  </span>
-                  <div className="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
-                    Rs. {formatLKR(summary.received_cleared_amount_cents)}
-                  </div>
-                  <div className="text-[11px] text-zinc-500">
-                    {summary.received_cleared_count} cleared
-                    {summary.received_bounced_count > 0 && (
-                      <span className="text-red-500 ml-2 font-medium">• {summary.received_bounced_count} bounced</span>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
+              {['all', 'received', 'deposited', 'cleared', 'bounced', 'cancelled'].map((st) => (
+                <button
+                  key={st}
+                  onClick={() => {
+                    setStatusFilter(st);
+                    setPage(0);
+                  }}
+                  className={cn(
+                    'px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-all select-none',
+                    statusFilter === st
+                      ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-xs font-semibold'
+                      : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700'
+                  )}
+                >
+                  {st === 'all'
+                    ? 'All'
+                    : st === 'received'
+                    ? 'In Hand'
+                    : st === 'deposited'
+                    ? 'Deposited'
+                    : st === 'cleared'
+                    ? 'Cleared'
+                    : st === 'bounced'
+                    ? 'Bounced'
+                    : 'Cancelled'}
+                </button>
+              ))}
             </>
           ) : (
             <>
-              <Card className="border-l-4 border-l-indigo-500 shadow-xs">
-                <CardContent className="p-3.5 space-y-1">
-                  <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider flex items-center justify-between">
-                    <span>Total Cheques Issued</span>
-                    <ArrowUpRight className="w-3.5 h-3.5 text-indigo-500" />
-                  </span>
-                  <div className="text-xl font-bold font-mono text-zinc-900 dark:text-zinc-100">
-                    Rs. {formatLKR(summary.issued_total_amount_cents)}
-                  </div>
-                  <div className="text-[11px] text-zinc-500">{summary.issued_total_count} outward cheques issued</div>
-                </CardContent>
-              </Card>
-
-              <Card className="border-l-4 border-l-amber-500 shadow-xs">
-                <CardContent className="p-3.5 space-y-1">
-                  <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider flex items-center justify-between">
-                    <span>Outstanding Cheques</span>
-                    <Clock className="w-3.5 h-3.5 text-amber-500" />
-                  </span>
-                  <div className="text-xl font-bold font-mono text-amber-600 dark:text-amber-400">
-                    Rs. {formatLKR(summary.issued_outstanding_amount_cents)}
-                  </div>
-                  <div className="text-[11px] text-zinc-500">{summary.issued_outstanding_count} cheques pending clearance</div>
-                </CardContent>
-              </Card>
-
-              <Card className="border-l-4 border-l-emerald-500 shadow-xs">
-                <CardContent className="p-3.5 space-y-1">
-                  <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider flex items-center justify-between">
-                    <span>Cleared from Bank</span>
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                  </span>
-                  <div className="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
-                    Rs. {formatLKR(summary.issued_cleared_amount_cents)}
-                  </div>
-                  <div className="text-[11px] text-zinc-500">
-                    {summary.issued_cleared_count} cleared through bank
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="border-l-4 border-l-red-500 shadow-xs">
-                <CardContent className="p-3.5 space-y-1">
-                  <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider flex items-center justify-between">
-                    <span>Bounced / Voided</span>
-                    <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
-                  </span>
-                  <div className="text-xl font-bold font-mono text-red-600 dark:text-red-400">
-                    Rs. {formatLKR(summary.issued_bounced_amount_cents)}
-                  </div>
-                  <div className="text-[11px] text-zinc-500">
-                    {summary.issued_bounced_count} bounced • {summary.issued_cancelled_count} cancelled
-                  </div>
-                </CardContent>
-              </Card>
+              {['all', 'issued', 'cleared', 'bounced', 'cancelled'].map((st) => (
+                <button
+                  key={st}
+                  onClick={() => {
+                    setStatusFilter(st);
+                    setPage(0);
+                  }}
+                  className={cn(
+                    'px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-all select-none',
+                    statusFilter === st
+                      ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-xs font-semibold'
+                      : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700'
+                  )}
+                >
+                  {st === 'all'
+                    ? 'All'
+                    : st === 'issued'
+                    ? 'Outstanding'
+                    : st === 'cleared'
+                    ? 'Cleared'
+                    : st === 'bounced'
+                    ? 'Bounced'
+                    : 'Cancelled'}
+                </button>
+              ))}
             </>
           )}
         </div>
-      )}
-
-      {/* Filter Toolbar */}
-      <Card className="shadow-xs">
-        <CardContent className="p-3 space-y-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Search Input */}
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
-              <input
-                type="text"
-                placeholder={
-                  activeTab === 'received'
-                    ? 'Search cheque #, payer, issuing bank...'
-                    : 'Search cheque #, payee, bank, ref...'
-                }
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 focus:outline-hidden focus:ring-1 focus:ring-zinc-950 dark:focus:ring-zinc-100"
-              />
-            </div>
-
-            {/* Date Filters */}
-            <div className="flex items-center space-x-1.5 text-xs text-zinc-500">
-              <input
-                type="date"
-                value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
-                className="px-2 py-1 text-xs rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900"
-                title="From Date"
-              />
-              <span>to</span>
-              <input
-                type="date"
-                value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
-                className="px-2 py-1 text-xs rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900"
-                title="To Date"
-              />
-              {(dateFrom || dateTo) && (
-                <button
-                  onClick={() => {
-                    setDateFrom('');
-                    setDateTo('');
-                  }}
-                  className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
-                  title="Clear Dates"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Status Filter Pills */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-zinc-100 dark:border-zinc-800/80">
-            <span className="text-[11px] font-semibold text-zinc-400 mr-1 flex items-center">
-              <Filter className="w-3 h-3 mr-1" />
-              Status:
-            </span>
-
-            {activeTab === 'received' ? (
-              <>
-                {['all', 'received', 'deposited', 'cleared', 'bounced', 'cancelled'].map((st) => (
-                  <button
-                    key={st}
-                    onClick={() => {
-                      setStatusFilter(st);
-                      setPage(0);
-                    }}
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-all ${
-                      statusFilter === st
-                        ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-xs'
-                        : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700'
-                    }`}
-                  >
-                    {st === 'all'
-                      ? 'All'
-                      : st === 'received'
-                      ? 'In Hand'
-                      : st === 'deposited'
-                      ? 'Deposited'
-                      : st === 'cleared'
-                      ? 'Cleared'
-                      : st === 'bounced'
-                      ? 'Bounced'
-                      : 'Cancelled'}
-                  </button>
-                ))}
-              </>
-            ) : (
-              <>
-                {['all', 'issued', 'cleared', 'bounced', 'cancelled'].map((st) => (
-                  <button
-                    key={st}
-                    onClick={() => {
-                      setStatusFilter(st);
-                      setPage(0);
-                    }}
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-all ${
-                      statusFilter === st
-                        ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-xs'
-                        : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700'
-                    }`}
-                  >
-                    {st === 'all'
-                      ? 'All'
-                      : st === 'issued'
-                      ? 'Outstanding'
-                      : st === 'cleared'
-                      ? 'Cleared'
-                      : st === 'bounced'
-                      ? 'Bounced'
-                      : 'Cancelled'}
-                  </button>
-                ))}
-              </>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+      </div>
 
       {/* Cheques Master Table */}
       <Card className="shadow-xs overflow-hidden">
@@ -937,8 +828,16 @@ export const ChequeManagementView: React.FC<ChequeManagementViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                cheques.map((c) => (
-                  <tr key={c.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-900/40 transition-colors">
+                cheques.map((c, idx) => (
+                  <tr
+                    key={c.id}
+                    className={cn(
+                      'transition-colors',
+                      idx % 2 === 1
+                        ? 'bg-zinc-50/70 dark:bg-zinc-900/40 hover:bg-zinc-100/60 dark:hover:bg-zinc-800/50'
+                        : 'bg-white dark:bg-zinc-950 hover:bg-zinc-100/60 dark:hover:bg-zinc-800/50'
+                    )}
+                  >
                     {/* Cheque Info */}
                     <td className="px-4 py-3">
                       <div className="font-mono font-bold text-zinc-900 dark:text-zinc-100 flex items-center space-x-1.5">
@@ -1199,6 +1098,204 @@ export const ChequeManagementView: React.FC<ChequeManagementViewProps> = ({
         </div>
       )}
 
+      {/* Bottom Summary Bar */}
+      {summary && (
+        <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-4 p-3.5 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-md text-xs">
+          {activeTab === 'received' ? (
+            <>
+              <div className="flex flex-wrap items-center gap-6">
+                <div>
+                  <span className="text-zinc-500 text-[11px] block font-medium">Total Received:</span>
+                  <span className="font-mono font-bold text-sm text-zinc-900 dark:text-zinc-100">
+                    Rs. {formatLKR(summary.received_total_amount_cents)}
+                  </span>
+                </div>
+                <div className="h-6 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:block" />
+                <div>
+                  <span className="text-zinc-500 text-[11px] block font-medium">Pending Deposit (In Hand):</span>
+                  <span className="font-mono font-bold text-sm text-amber-600 dark:text-amber-400">
+                    Rs. {formatLKR(summary.received_pending_amount_cents)}
+                  </span>
+                  <span className="text-[10px] text-zinc-400 ml-1">({summary.received_pending_count})</span>
+                </div>
+                <div className="h-6 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:block" />
+                <div>
+                  <span className="text-zinc-500 text-[11px] block font-medium">Deposited (Awaiting Clearance):</span>
+                  <span className="font-mono font-bold text-sm text-blue-600 dark:text-blue-400">
+                    Rs. {formatLKR(summary.received_deposited_amount_cents)}
+                  </span>
+                  <span className="text-[10px] text-zinc-400 ml-1">({summary.received_deposited_count})</span>
+                </div>
+                <div className="h-6 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:block" />
+                <div>
+                  <span className="text-zinc-500 text-[11px] block font-medium">Cleared (Realized):</span>
+                  <span className="font-mono font-bold text-sm text-emerald-600 dark:text-emerald-400">
+                    Rs. {formatLKR(summary.received_cleared_amount_cents)}
+                  </span>
+                  <span className="text-[10px] text-zinc-400 ml-1">({summary.received_cleared_count})</span>
+                </div>
+                {summary.received_bounced_count > 0 && (
+                  <>
+                    <div className="h-6 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:block" />
+                    <div>
+                      <span className="text-zinc-500 text-[11px] block font-medium">Bounced:</span>
+                      <span className="font-mono font-bold text-sm text-red-600 dark:text-red-400">
+                        {summary.received_bounced_count} cheques
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+              <div className="text-zinc-500 font-medium text-[11px]">
+                Total Inward Cheques: <strong className="text-zinc-900 dark:text-zinc-100 font-mono">{summary.received_total_count}</strong>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-6">
+                <div>
+                  <span className="text-zinc-500 text-[11px] block font-medium">Total Cheques Issued:</span>
+                  <span className="font-mono font-bold text-sm text-zinc-900 dark:text-zinc-100">
+                    Rs. {formatLKR(summary.issued_total_amount_cents)}
+                  </span>
+                </div>
+                <div className="h-6 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:block" />
+                <div>
+                  <span className="text-zinc-500 text-[11px] block font-medium">Outstanding (Pending):</span>
+                  <span className="font-mono font-bold text-sm text-amber-600 dark:text-amber-400">
+                    Rs. {formatLKR(summary.issued_outstanding_amount_cents)}
+                  </span>
+                  <span className="text-[10px] text-zinc-400 ml-1">({summary.issued_outstanding_count})</span>
+                </div>
+                <div className="h-6 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:block" />
+                <div>
+                  <span className="text-zinc-500 text-[11px] block font-medium">Cleared from Bank:</span>
+                  <span className="font-mono font-bold text-sm text-emerald-600 dark:text-emerald-400">
+                    Rs. {formatLKR(summary.issued_cleared_amount_cents)}
+                  </span>
+                  <span className="text-[10px] text-zinc-400 ml-1">({summary.issued_cleared_count})</span>
+                </div>
+                {(summary.issued_bounced_count > 0 || summary.issued_cancelled_count > 0) && (
+                  <>
+                    <div className="h-6 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:block" />
+                    <div>
+                      <span className="text-zinc-500 text-[11px] block font-medium">Bounced / Voided:</span>
+                      <span className="font-mono font-bold text-sm text-red-600 dark:text-red-400">
+                        Rs. {formatLKR(summary.issued_bounced_amount_cents)}
+                      </span>
+                      <span className="text-[10px] text-zinc-400 ml-1">({summary.issued_bounced_count} bounced, {summary.issued_cancelled_count} voided)</span>
+                    </div>
+                  </>
+                )}
+              </div>
+              <div className="text-zinc-500 font-medium text-[11px]">
+                Total Outward Cheques: <strong className="text-zinc-900 dark:text-zinc-100 font-mono">{summary.issued_total_count}</strong>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Bottom Summary Bar */}
+      {summary && (
+        <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-4 p-3.5 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md rounded-xl border border-zinc-200/90 dark:border-zinc-800/90 shadow-lg text-xs">
+          {activeTab === 'received' ? (
+            <>
+              <div className="flex flex-wrap items-center gap-6">
+                <div>
+                  <span className="text-zinc-500 text-[10px] uppercase font-bold tracking-wider block">Total Received</span>
+                  <span className="font-mono font-bold text-sm text-zinc-900 dark:text-zinc-100">
+                    Rs. {formatLKR(summary.received_total_amount_cents)}
+                  </span>
+                </div>
+                <div className="h-6 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:block" />
+                <div>
+                  <span className="text-zinc-500 text-[10px] uppercase font-bold tracking-wider block">Pending (In Hand)</span>
+                  <span className="font-mono font-bold text-sm text-amber-600 dark:text-amber-400">
+                    Rs. {formatLKR(summary.received_pending_amount_cents)}
+                  </span>
+                  <span className="text-[10px] text-zinc-400 ml-1.5 font-medium">({summary.received_pending_count})</span>
+                </div>
+                <div className="h-6 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:block" />
+                <div>
+                  <span className="text-zinc-500 text-[10px] uppercase font-bold tracking-wider block">Deposited (Awaiting)</span>
+                  <span className="font-mono font-bold text-sm text-blue-600 dark:text-blue-400">
+                    Rs. {formatLKR(summary.received_deposited_amount_cents)}
+                  </span>
+                  <span className="text-[10px] text-zinc-400 ml-1.5 font-medium">({summary.received_deposited_count})</span>
+                </div>
+                <div className="h-6 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:block" />
+                <div>
+                  <span className="text-zinc-500 text-[10px] uppercase font-bold tracking-wider block">Cleared (Realized)</span>
+                  <span className="font-mono font-bold text-sm text-emerald-600 dark:text-emerald-400">
+                    Rs. {formatLKR(summary.received_cleared_amount_cents)}
+                  </span>
+                  <span className="text-[10px] text-zinc-400 ml-1.5 font-medium">({summary.received_cleared_count})</span>
+                </div>
+                {summary.received_bounced_count > 0 && (
+                  <>
+                    <div className="h-6 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:block" />
+                    <div>
+                      <span className="text-zinc-500 text-[10px] uppercase font-bold tracking-wider block">Bounced</span>
+                      <span className="font-mono font-bold text-sm text-red-600 dark:text-red-400">
+                        {summary.received_bounced_count} cheques
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+              <div className="text-zinc-500 font-medium text-[11px]">
+                Total Records: <strong className="text-zinc-900 dark:text-zinc-100 font-mono">{summary.received_total_count}</strong>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-6">
+                <div>
+                  <span className="text-zinc-500 text-[10px] uppercase font-bold tracking-wider block">Total Issued</span>
+                  <span className="font-mono font-bold text-sm text-zinc-900 dark:text-zinc-100">
+                    Rs. {formatLKR(summary.issued_total_amount_cents)}
+                  </span>
+                </div>
+                <div className="h-6 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:block" />
+                <div>
+                  <span className="text-zinc-500 text-[10px] uppercase font-bold tracking-wider block">Outstanding (Pending)</span>
+                  <span className="font-mono font-bold text-sm text-amber-600 dark:text-amber-400">
+                    Rs. {formatLKR(summary.issued_outstanding_amount_cents)}
+                  </span>
+                  <span className="text-[10px] text-zinc-400 ml-1.5 font-medium">({summary.issued_outstanding_count})</span>
+                </div>
+                <div className="h-6 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:block" />
+                <div>
+                  <span className="text-zinc-500 text-[10px] uppercase font-bold tracking-wider block">Cleared from Bank</span>
+                  <span className="font-mono font-bold text-sm text-emerald-600 dark:text-emerald-400">
+                    Rs. {formatLKR(summary.issued_cleared_amount_cents)}
+                  </span>
+                  <span className="text-[10px] text-zinc-400 ml-1.5 font-medium">({summary.issued_cleared_count})</span>
+                </div>
+                {(summary.issued_bounced_count > 0 || summary.issued_cancelled_count > 0) && (
+                  <>
+                    <div className="h-6 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:block" />
+                    <div>
+                      <span className="text-zinc-500 text-[10px] uppercase font-bold tracking-wider block">Bounced / Voided</span>
+                      <span className="font-mono font-bold text-sm text-red-600 dark:text-red-400">
+                        Rs. {formatLKR(summary.issued_bounced_amount_cents)}
+                      </span>
+                      <span className="text-[10px] text-zinc-400 ml-1.5 font-medium">
+                        ({summary.issued_bounced_count} bounced • {summary.issued_cancelled_count} voided)
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+              <div className="text-zinc-500 font-medium text-[11px]">
+                Total Records: <strong className="text-zinc-900 dark:text-zinc-100 font-mono">{summary.issued_total_count}</strong>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
       {/* MODAL 1: Record Received Cheque */}
       <Modal
         isOpen={recordReceivedModalOpen}
@@ -1208,12 +1305,27 @@ export const ChequeManagementView: React.FC<ChequeManagementViewProps> = ({
         <form onSubmit={handleRecordReceived} className="space-y-3.5 text-xs">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-zinc-700 dark:text-zinc-300 font-medium mb-1">
-                Cheque Number *
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-zinc-700 dark:text-zinc-300 font-medium">
+                  Cheque Number *
+                </label>
+                <span className={cn(
+                  'text-[10px] font-mono',
+                  recvChequeNumber.length === 6 ? 'text-emerald-600 font-bold' : 'text-zinc-400'
+                )}>
+                  {recvChequeNumber.length === 6 ? '✓ 6 digits' : `${recvChequeNumber.length}/6 digits`}
+                </span>
+              </div>
               <Input
                 value={recvChequeNumber}
-                onChange={(e) => setRecvChequeNumber(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value.replace(/\D/g, '').slice(0, 6);
+                  setRecvChequeNumber(val);
+                }}
+                maxLength={6}
+                pattern="[0-9]{6}"
+                inputMode="numeric"
+                className="font-mono tracking-widest"
                 placeholder="e.g. 104829"
                 required
               />
@@ -1442,12 +1554,27 @@ export const ChequeManagementView: React.FC<ChequeManagementViewProps> = ({
               </div>
             </div>
             <div>
-              <label className="block text-zinc-700 dark:text-zinc-300 font-medium mb-1">
-                Cheque Number *
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-zinc-700 dark:text-zinc-300 font-medium">
+                  Cheque Number *
+                </label>
+                <span className={cn(
+                  'text-[10px] font-mono',
+                  issueChequeNumber.length === 6 ? 'text-emerald-600 font-bold' : 'text-zinc-400'
+                )}>
+                  {issueChequeNumber.length === 6 ? '✓ 6 digits' : `${issueChequeNumber.length}/6 digits`}
+                </span>
+              </div>
               <Input
                 value={issueChequeNumber}
-                onChange={(e) => setIssueChequeNumber(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value.replace(/\D/g, '').slice(0, 6);
+                  setIssueChequeNumber(val);
+                }}
+                maxLength={6}
+                pattern="[0-9]{6}"
+                inputMode="numeric"
+                className="font-mono tracking-widest"
                 placeholder="e.g. 700124"
                 required
               />

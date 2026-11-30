@@ -1,3 +1,4 @@
+import type Database from 'better-sqlite3';
 import { getDatabase } from '../db';
 import {
   FinancialYear,
@@ -47,6 +48,90 @@ import { AuditService } from './auditService';
 import { CryptoService } from './cryptoService';
 
 export class FinancialService {
+  public static readonly DEFAULT_COA: Array<{
+    id: number;
+    code: string;
+    nameEn: string;
+    nameSi: string;
+    type: 'asset' | 'liability' | 'equity' | 'income' | 'expense';
+  }> = [
+    { id: 1, code: '1010', nameEn: 'Cash in Hand (Main Cashier)', nameSi: 'අතැති මුදල් (ප්‍රධාන මුදල් අයකැමි)', type: 'asset' },
+    { id: 2, code: '1020', nameEn: 'Petty Cash Impress', nameSi: 'සුළු මුදල් ප්‍රතිපාදන', type: 'asset' },
+    { id: 3, code: '1030', nameEn: 'Bank Operational Accounts', nameSi: 'බැංකු මෙහෙයුම් ගිණුම්', type: 'asset' },
+    { id: 4, code: '2010', nameEn: 'Accounts Payable & Commitments', nameSi: 'ගෙවිය යුතු බැඳීම් සහ ගිණුම්', type: 'liability' },
+    { id: 5, code: '3010', nameEn: 'School Capital & Accumulated Fund', nameSi: 'පාසල් සංවර්ධන හා සමුච්චිත අරමුදල', type: 'equity' },
+    { id: 6, code: '3020', nameEn: 'Government Grants Reserve', nameSi: 'රජයේ ප්‍රතිපාදන සංචිතය', type: 'equity' },
+    { id: 7, code: '3030', nameEn: 'Donations & Sponsorships Reserve', nameSi: 'පරිත්‍යාග සහ අනුග්‍රාහක සංචිතය', type: 'equity' },
+    { id: 8, code: '4010', nameEn: 'Government Grants & Allocation Income', nameSi: 'රජයේ ප්‍රදාන සහ ප්‍රතිපාදන ආදායම', type: 'income' },
+    { id: 9, code: '4020', nameEn: 'Provincial Council Funding', nameSi: 'පළාත් සභා ප්‍රතිපාදන ආදායම', type: 'income' },
+    { id: 10, code: '4030', nameEn: 'General Donations & Contributions', nameSi: 'පොදු පරිත්‍යාග සහ දායකත්වයන්', type: 'income' },
+    { id: 11, code: '4040', nameEn: 'School Facilities & Development Fees', nameSi: 'පාසල් පහසුකම් හා සේවා ගාස්තු', type: 'income' },
+    { id: 12, code: '5010', nameEn: 'Educational & Academic Supplies', nameSi: 'අධ්‍යාපනික හා විෂය සමගාමී ද්‍රව්‍ය', type: 'expense' },
+    { id: 13, code: '5020', nameEn: 'Infrastructure & Repairs Maintenance', nameSi: 'යටිතල පහසුකම් සහ නඩත්තු වියදම්', type: 'expense' },
+    { id: 14, code: '5030', nameEn: 'Utilities (Electricity & Water)', nameSi: 'උපයෝගිතා (විදුලිය සහ ජලය)', type: 'expense' },
+    { id: 15, code: '5040', nameEn: 'Student Welfare, Sports & First Aid', nameSi: 'සිසු සුබසාධන, ක්‍රීඩා සහ ප්‍රථමාධාර', type: 'expense' },
+    { id: 16, code: '5050', nameEn: 'Administration & Office Stationeries', nameSi: 'පරිපාලන සහ කාර්යාල ලිපිද්‍රව්‍ය', type: 'expense' },
+  ];
+
+  public static ensureDefaultChartOfAccounts(db?: Database.Database): void {
+    const database = db || getDatabase();
+    const count = (database.prepare('SELECT COUNT(*) as cnt FROM chart_of_accounts').get() as any)?.cnt || 0;
+    if (count < FinancialService.DEFAULT_COA.length) {
+      const insertStmt = database.prepare(`
+        INSERT OR IGNORE INTO chart_of_accounts (id, account_code, account_name_en, account_name_si, account_type, is_system, is_active)
+        VALUES (?, ?, ?, ?, ?, 1, 1)
+      `);
+      for (const acc of FinancialService.DEFAULT_COA) {
+        insertStmt.run(acc.id, acc.code, acc.nameEn, acc.nameSi, acc.type);
+      }
+    }
+  }
+
+  public static resolveAccountId(
+    codeOrId: string | number,
+    fallbackType: 'asset' | 'liability' | 'equity' | 'income' | 'expense' = 'expense',
+    db?: Database.Database
+  ): number {
+    const database = db || getDatabase();
+
+    // 1. Lookup by exact account_code
+    const byCode = database.prepare('SELECT id FROM chart_of_accounts WHERE account_code = ? LIMIT 1').get(String(codeOrId)) as { id: number } | undefined;
+    if (byCode) return byCode.id;
+
+    // 2. Lookup by numeric primary key
+    if (typeof codeOrId === 'number' || !isNaN(Number(codeOrId))) {
+      const byId = database.prepare('SELECT id FROM chart_of_accounts WHERE id = ? LIMIT 1').get(Number(codeOrId)) as { id: number } | undefined;
+      if (byId) return byId.id;
+    }
+
+    // 3. Self-heal: ensure default chart of accounts is seeded
+    FinancialService.ensureDefaultChartOfAccounts(database);
+
+    // 4. Retry after seeding
+    const retryCode = database.prepare('SELECT id FROM chart_of_accounts WHERE account_code = ? LIMIT 1').get(String(codeOrId)) as { id: number } | undefined;
+    if (retryCode) return retryCode.id;
+
+    if (typeof codeOrId === 'number' || !isNaN(Number(codeOrId))) {
+      const retryId = database.prepare('SELECT id FROM chart_of_accounts WHERE id = ? LIMIT 1').get(Number(codeOrId)) as { id: number } | undefined;
+      if (retryId) return retryId.id;
+    }
+
+    // 5. Fallback to any active account of the requested account_type
+    const byType = database.prepare('SELECT id FROM chart_of_accounts WHERE account_type = ? AND is_active = 1 ORDER BY id ASC LIMIT 1').get(fallbackType) as { id: number } | undefined;
+    if (byType) return byType.id;
+
+    // 6. Fallback to any account in chart_of_accounts
+    const anyAcc = database.prepare('SELECT id FROM chart_of_accounts ORDER BY id ASC LIMIT 1').get() as { id: number } | undefined;
+    if (anyAcc) return anyAcc.id;
+
+    // 7. Emergency insert
+    const res = database.prepare(`
+      INSERT INTO chart_of_accounts (account_code, account_name_en, account_name_si, account_type, is_system, is_active)
+      VALUES (?, ?, ?, ?, 1, 1)
+    `).run(String(codeOrId), 'General Institutional Account', 'පොදු ආයතනික ගිණුම', fallbackType);
+    return Number(res.lastInsertRowid);
+  }
+
   // ========================================================
   // 1. FINANCIAL YEARS (SINGLE-WINDOW WORKFLOW & DRAFT/APPROVAL)
   // ========================================================
@@ -662,6 +747,7 @@ export class FinancialService {
   // ========================================================
   public static getChartOfAccounts(): ChartOfAccount[] {
     const db = getDatabase();
+    FinancialService.ensureDefaultChartOfAccounts(db);
     const rows = db.prepare(`
       SELECT coa.id, coa.account_code, coa.account_name_en, coa.account_name_si, coa.account_type,
              coa.parent_id, coa.is_system, coa.is_active
@@ -1942,11 +2028,12 @@ export class FinancialService {
         VALUES (?, ?, ?, ?, ?)
       `);
 
-      // Debit asset account (Cash in Hand = 1, Petty Cash = 2, Bank = 3)
-      const assetAccId = data.destination_type === 'cash' ? 1 : data.destination_type === 'petty_cash' ? 2 : 3;
+      // Debit asset account (Cash in Hand = 1010, Petty Cash = 1020, Bank = 1030)
+      const assetCode = data.destination_type === 'cash' ? '1010' : data.destination_type === 'petty_cash' ? '1020' : '1030';
+      const assetAccId = FinancialService.resolveAccountId(assetCode, 'asset', db);
       insertLine.run(journalId, assetAccId, data.amount_cents, 0, `Receipt into ${data.destination_type}`);
 
-      // Credit Income account (Government = 8, Donations = 10)
+      // Credit Income account (Government = 4010, Donations = 4030)
       const fund = db.prepare(`
         SELECT f.id, f.fund_code, f.name, f.name_en, f.name_si, f.source_type, f.fund_category_id,
                fc.name_en as cat_name_en, fc.name_si as cat_name_si, fc.category_code as cat_code
@@ -1954,7 +2041,8 @@ export class FinancialService {
         LEFT JOIN fund_categories fc ON f.fund_category_id = fc.id
         WHERE f.id = ?
       `).get(targetFundId) as any;
-      const incomeAccId = (fund && fund.source_type && fund.source_type.includes('grant')) ? 8 : 10;
+      const incomeCode = (fund && fund.source_type && fund.source_type.includes('grant')) ? '4010' : '4030';
+      const incomeAccId = FinancialService.resolveAccountId(incomeCode, 'income', db);
       const fundLabel = (fund && (fund.name_en || fund.name)) || data.donor_or_dept;
       insertLine.run(journalId, incomeAccId, 0, data.amount_cents, `Fund income recognized for ${fundLabel}`);
 
@@ -2352,6 +2440,14 @@ export class FinancialService {
     }
 
     const chqNum = data.cheque_number?.trim() || (data.payment_method === 'cheque' ? data.reference_no?.trim() : undefined);
+    if (data.payment_method === 'cheque') {
+      if (!chqNum) {
+        throw new Error('Cheque number is required for cheque payments.');
+      }
+      if (!/^\d{6}$/.test(chqNum) && !chqNum.startsWith('CHQ-')) {
+        throw new Error('Cheque number must be exactly 6 digits.');
+      }
+    }
     if (isCheque && chqNum && data.bank_account_id) {
       const dup = db.prepare(`
         SELECT id, status FROM cheques
@@ -2486,12 +2582,14 @@ export class FinancialService {
           VALUES (?, ?, ?, ?, ?)
         `);
 
-        // Debit Expense Account (e.g. 5010 = 12)
-        insertLine.run(journalId, 12, data.amount_cents, 0, `Expense recognized: ${data.description}`);
+        // Debit Expense Account (5010)
+        const expenseAccId = FinancialService.resolveAccountId('5010', 'expense', db);
+        insertLine.run(journalId, expenseAccId, data.amount_cents, 0, `Expense recognized: ${data.description}`);
 
         // Credit Asset / Cash Account
         if (data.payment_method === 'cash') {
-          insertLine.run(journalId, 1, 0, data.amount_cents, 'Cash paid');
+          const cashAccId = FinancialService.resolveAccountId('1010', 'asset', db);
+          insertLine.run(journalId, cashAccId, 0, data.amount_cents, 'Cash paid');
           const lastCash = db.prepare('SELECT running_balance_cents FROM cash_transactions ORDER BY id DESC LIMIT 1').get() as any;
           const currentBal = (lastCash ? lastCash.running_balance_cents : 0) - data.amount_cents;
 
@@ -2500,11 +2598,12 @@ export class FinancialService {
             VALUES (?, ?, 'payment', ?, ?, ?, ?, ?)
           `).run(data.financial_year_id, data.expense_date, -data.amount_cents, currentBal, voucherNo, `Expense payment: ${data.description}`, userId || null);
         } else if (effectivePaymentMethod === 'bank' && data.bank_account_id) {
+          const bankAccId = FinancialService.resolveAccountId('1030', 'asset', db);
           if (isCheque) {
             // CHEQUE PAYMENT:
             // Do NOT hit bank account immediately! The cheque is in 'issued' (outstanding) status.
             // Bank account will be debited when the cheque is cleared from Cheque Management page.
-            insertLine.run(journalId, 3, 0, data.amount_cents, `Cheque payment authorized for ${effectivePayee} (#${chqNum || 'Pending'})`);
+            insertLine.run(journalId, bankAccId, 0, data.amount_cents, `Cheque payment authorized for ${effectivePayee} (#${chqNum || 'Pending'})`);
 
             if (chqNum) {
               const refNo = `CHQ-${chqNum}`;
@@ -2544,7 +2643,7 @@ export class FinancialService {
             }
           } else {
             // Direct bank withdrawal / transfer: hit bank immediately
-            insertLine.run(journalId, 3, 0, data.amount_cents, 'Bank payment');
+            insertLine.run(journalId, bankAccId, 0, data.amount_cents, 'Bank payment');
 
             const refNo = data.reference_no || voucherNo;
             const btRes = db.prepare(`
@@ -2567,6 +2666,9 @@ export class FinancialService {
               WHERE id = ?
             `).run(data.amount_cents, data.bank_account_id);
           }
+        } else if (data.payment_method === 'petty_cash') {
+          const pcAccId = FinancialService.resolveAccountId('1020', 'asset', db);
+          insertLine.run(journalId, pcAccId, 0, data.amount_cents, 'Petty cash paid');
         }
       }
 
@@ -2748,8 +2850,10 @@ export class FinancialService {
       const journalId = Number(journalRes.lastInsertRowid);
 
       const insLine = db.prepare('INSERT INTO journal_lines (entry_id, account_id, debit_cents, credit_cents, description) VALUES (?, ?, ?, ?, ?)');
-      insLine.run(journalId, 12, data.amount_cents, 0, `Petty cash expense for ${data.payee}`);
-      insLine.run(journalId, 2, 0, data.amount_cents, 'Petty cash deduction');
+      const expAccId = FinancialService.resolveAccountId('5010', 'expense', db);
+      const pcAccId = FinancialService.resolveAccountId('1020', 'asset', db);
+      insLine.run(journalId, expAccId, data.amount_cents, 0, `Petty cash expense for ${data.payee}`);
+      insLine.run(journalId, pcAccId, 0, data.amount_cents, 'Petty cash deduction');
 
       AuditService.logAuthEvent(
         userId || null,
@@ -2860,9 +2964,11 @@ export class FinancialService {
       const revJournalId = Number(revJournal.lastInsertRowid);
       const insLine = db.prepare('INSERT INTO journal_lines (entry_id, account_id, debit_cents, credit_cents, description) VALUES (?, ?, ?, ?, ?)');
 
-      const assetAccId = exp.payment_method === 'petty_cash' ? 2 : exp.payment_method === 'bank' ? 3 : 1;
+      const assetCode = exp.payment_method === 'petty_cash' ? '1020' : exp.payment_method === 'bank' ? '1030' : '1010';
+      const assetAccId = FinancialService.resolveAccountId(assetCode, 'asset', db);
+      const expAccId = FinancialService.resolveAccountId('5010', 'expense', db);
       insLine.run(revJournalId, assetAccId, exp.amount_cents, 0, `Refund for cancelled expense ${exp.voucher_no}`);
-      insLine.run(revJournalId, 12, 0, exp.amount_cents, `Expense reversal: ${cleanReason}`);
+      insLine.run(revJournalId, expAccId, 0, exp.amount_cents, `Expense reversal: ${cleanReason}`);
 
       // 4. Update expense status
       db.prepare(`
@@ -3362,9 +3468,11 @@ export class FinancialService {
         const jRes = entryStmt.run(`JRN-PC-${voucherNo}`, data.voucher_date, data.financial_year_id, data.amount_cents, userId || null);
         const jId = Number(jRes.lastInsertRowid);
 
+        const pcAccId = FinancialService.resolveAccountId('1020', 'asset', db);
+        const bankAccId = FinancialService.resolveAccountId('1030', 'asset', db);
         const insLine = db.prepare('INSERT INTO journal_lines (entry_id, account_id, debit_cents, credit_cents, description) VALUES (?, ?, ?, ?, ?)');
-        insLine.run(jId, 2, data.amount_cents, 0, 'Petty Cash Impress increase');
-        insLine.run(jId, 3, 0, data.amount_cents, `Bank Account (${bankInfo.bank_name}) transferred`);
+        insLine.run(jId, pcAccId, data.amount_cents, 0, 'Petty Cash Impress increase');
+        insLine.run(jId, bankAccId, 0, data.amount_cents, `Bank Account (${bankInfo.bank_name}) transferred`);
       } else {
         // Deduct from Main Cash Book
         const lastCash = db.prepare('SELECT running_balance_cents FROM cash_transactions ORDER BY id DESC LIMIT 1').get() as any;
@@ -3375,7 +3483,7 @@ export class FinancialService {
           VALUES (?, ?, 'petty_cash_transfer', ?, ?, ?, ?, ?)
         `).run(data.financial_year_id, data.voucher_date, -data.amount_cents, currentBal, voucherNo, 'Petty cash replenishment transfer', userId || null);
 
-        // Journal entry: Dr Petty Cash (2), Cr Cash in Hand (1)
+        // Journal entry: Dr Petty Cash (1020), Cr Cash in Hand (1010)
         const entryStmt = db.prepare(`
           INSERT INTO journal_entries (entry_number, entry_date, financial_year_id, reference_type, description, total_amount_cents, status, created_by)
           VALUES (?, ?, ?, 'petty_cash', 'Petty Cash Float Replenishment', ?, 'posted', ?)
@@ -3383,9 +3491,11 @@ export class FinancialService {
         const jRes = entryStmt.run(`JRN-PC-${voucherNo}`, data.voucher_date, data.financial_year_id, data.amount_cents, userId || null);
         const jId = Number(jRes.lastInsertRowid);
 
+        const pcAccId = FinancialService.resolveAccountId('1020', 'asset', db);
+        const cashAccId = FinancialService.resolveAccountId('1010', 'asset', db);
         const insLine = db.prepare('INSERT INTO journal_lines (entry_id, account_id, debit_cents, credit_cents, description) VALUES (?, ?, ?, ?, ?)');
-        insLine.run(jId, 2, data.amount_cents, 0, 'Petty Cash Impress increase');
-        insLine.run(jId, 1, 0, data.amount_cents, 'Cash in hand transferred');
+        insLine.run(jId, pcAccId, data.amount_cents, 0, 'Petty Cash Impress increase');
+        insLine.run(jId, cashAccId, 0, data.amount_cents, 'Cash in hand transferred');
       }
 
       AuditService.logAuthEvent(userId || null, 'system', 'PETTY_CASH_REPLENISHED', `petty_cash:${voucherNo}`, 'success');
@@ -6632,6 +6742,7 @@ export class FinancialService {
              COALESCE(spent.total_spent, 0) as total_spent,
              COALESCE(fa.allocated_amount_cents, 0) as allocated_amount_cents
       FROM budget_categories bc
+      LEFT JOIN budget_categories p ON bc.parent_id = p.id
       LEFT JOIN (
         SELECT category_id, SUM(amount_cents) as total_spent
         FROM expenses
@@ -6644,10 +6755,11 @@ export class FinancialService {
       LEFT JOIN periodic_statement_mappings psm_parent
         ON bc.parent_id = psm_parent.budget_category_id AND psm_parent.financial_year_id = ?
       WHERE (COALESCE(spent.total_spent, 0) > 0 OR COALESCE(fa.allocated_amount_cents, 0) > 0)
+        AND (bc.parent_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM budget_categories sub WHERE sub.parent_id = bc.id))
         AND psm_direct.id IS NULL
         AND psm_parent.id IS NULL
         AND NOT (bc.category_code LIKE '20%' OR bc.category_code = '200' OR bc.name LIKE '%Capital%' OR bc.name_si LIKE '%ප්‍රාග්ධන%')
-      ORDER BY spent.total_spent DESC, fa.allocated_amount_cents DESC, bc.category_code ASC
+      ORDER BY COALESCE(p.category_code, '') ASC, COALESCE(bc.category_code, '') ASC, bc.id ASC
     `).all(financialYearId, financialYearId, financialYearId, financialYearId) as any[];
 
     if (unmappedRecurrent.length > 0) {
@@ -6804,15 +6916,23 @@ export class FinancialService {
              COALESCE(fa.allocated_amount_cents, 0) as allocated_amount_cents
       FROM budget_categories bc
       LEFT JOIN (
-        SELECT category_id, SUM(amount_cents) as total_spent
-        FROM expenses
-        WHERE financial_year_id = ? AND status NOT IN ('reversed', 'cancelled')
-        GROUP BY category_id
-      ) spent ON bc.id = spent.category_id
-      LEFT JOIN financial_year_budget_allocations fa ON bc.id = fa.category_id AND fa.financial_year_id = ?
-      WHERE (COALESCE(spent.total_spent, 0) > 0 OR COALESCE(fa.allocated_amount_cents, 0) > 0)
+        SELECT COALESCE(b.parent_id, b.id) as main_id, SUM(e.amount_cents) as total_spent
+        FROM expenses e
+        INNER JOIN budget_categories b ON e.category_id = b.id
+        WHERE e.financial_year_id = ? AND e.status NOT IN ('reversed', 'cancelled')
+        GROUP BY COALESCE(b.parent_id, b.id)
+      ) spent ON bc.id = spent.main_id
+      LEFT JOIN (
+        SELECT COALESCE(b.parent_id, b.id) as main_id, SUM(fa_in.allocated_amount_cents) as allocated_amount_cents
+        FROM financial_year_budget_allocations fa_in
+        INNER JOIN budget_categories b ON fa_in.category_id = b.id
+        WHERE fa_in.financial_year_id = ?
+        GROUP BY COALESCE(b.parent_id, b.id)
+      ) fa ON bc.id = fa.main_id
+      WHERE bc.parent_id IS NULL
+        AND (COALESCE(spent.total_spent, 0) > 0 OR COALESCE(fa.allocated_amount_cents, 0) > 0)
         AND NOT (bc.category_code LIKE '20%' OR bc.category_code = '200' OR bc.name LIKE '%Capital%' OR bc.name_si LIKE '%ප්‍රාග්ධන%')
-      ORDER BY spent.total_spent DESC, fa.allocated_amount_cents DESC, bc.category_code ASC
+      ORDER BY bc.category_code ASC, bc.id ASC
     `).all(financialYearId, financialYearId) as any[];
 
     // Query active capital categories
@@ -6823,15 +6943,23 @@ export class FinancialService {
              COALESCE(fa.allocated_amount_cents, 0) as allocated_amount_cents
       FROM budget_categories bc
       LEFT JOIN (
-        SELECT category_id, SUM(amount_cents) as total_spent
-        FROM expenses
-        WHERE financial_year_id = ? AND status NOT IN ('reversed', 'cancelled')
-        GROUP BY category_id
-      ) spent ON bc.id = spent.category_id
-      LEFT JOIN financial_year_budget_allocations fa ON bc.id = fa.category_id AND fa.financial_year_id = ?
-      WHERE (COALESCE(spent.total_spent, 0) > 0 OR COALESCE(fa.allocated_amount_cents, 0) > 0)
+        SELECT COALESCE(b.parent_id, b.id) as main_id, SUM(e.amount_cents) as total_spent
+        FROM expenses e
+        INNER JOIN budget_categories b ON e.category_id = b.id
+        WHERE e.financial_year_id = ? AND e.status NOT IN ('reversed', 'cancelled')
+        GROUP BY COALESCE(b.parent_id, b.id)
+      ) spent ON bc.id = spent.main_id
+      LEFT JOIN (
+        SELECT COALESCE(b.parent_id, b.id) as main_id, SUM(fa_in.allocated_amount_cents) as allocated_amount_cents
+        FROM financial_year_budget_allocations fa_in
+        INNER JOIN budget_categories b ON fa_in.category_id = b.id
+        WHERE fa_in.financial_year_id = ?
+        GROUP BY COALESCE(b.parent_id, b.id)
+      ) fa ON bc.id = fa.main_id
+      WHERE bc.parent_id IS NULL
+        AND (COALESCE(spent.total_spent, 0) > 0 OR COALESCE(fa.allocated_amount_cents, 0) > 0)
         AND (bc.category_code LIKE '20%' OR bc.category_code = '200' OR bc.name LIKE '%Capital%' OR bc.name_si LIKE '%ප්‍රාග්ධන%')
-      ORDER BY spent.total_spent DESC, fa.allocated_amount_cents DESC, bc.category_code ASC
+      ORDER BY bc.category_code ASC, bc.id ASC
     `).all(financialYearId, financialYearId) as any[];
 
     // Query active fund categories
@@ -6853,7 +6981,7 @@ export class FinancialService {
 
     // Fallbacks
     const allFundCats = db.prepare('SELECT id, category_code, name_si, name_en FROM fund_categories ORDER BY id ASC').all() as any[];
-    const allBudgetCats = db.prepare('SELECT id, category_code, name_si, name_en FROM budget_categories ORDER BY id ASC').all() as any[];
+    const allBudgetCats = db.prepare('SELECT id, category_code, name_si, name_en FROM budget_categories WHERE parent_id IS NULL ORDER BY category_code ASC, id ASC').all() as any[];
     const fallbackRecurrent = allBudgetCats.filter((b) => !b.category_code?.startsWith('20') && b.category_code !== '200' && !b.name?.includes('Capital') && !b.name_si?.includes('ප්‍රාග්ධන'));
     const fallbackCapital = allBudgetCats.filter((b) => b.category_code?.startsWith('20') || b.category_code === '200' || b.name?.includes('Capital') || b.name_si?.includes('ප්‍රාග්ධන'));
 
@@ -6930,7 +7058,12 @@ export class FinancialService {
   public static seedDefaultPeriodicStatementMappings(financialYearId: number): void {
     const db = getDatabase();
     const fundCats = db.prepare('SELECT id, category_code, name_si, name_en FROM fund_categories ORDER BY id ASC').all() as any[];
-    const budgetCats = db.prepare('SELECT id, category_code, name_si, name_en FROM budget_categories ORDER BY id ASC').all() as any[];
+    const budgetCats = db.prepare(`
+      SELECT bc.id, bc.category_code, bc.name_si, bc.name_en
+      FROM budget_categories bc
+      WHERE bc.parent_id IS NULL
+      ORDER BY bc.category_code ASC, bc.id ASC
+    `).all() as any[];
 
     const recurrentCats = budgetCats.filter((b) => !b.category_code?.startsWith('20') && b.category_code !== '200');
     const capitalCats = budgetCats.filter((b) => b.category_code?.startsWith('20') || b.category_code === '200');
@@ -7088,6 +7221,7 @@ export class FinancialService {
 
     const startDate = params.startDate || fy.start_date;
     const endDate = params.endDate || fy.end_date;
+    const isFirstPeriod = startDate <= fy.start_date;
 
     // Format As-of date e.g. "2026/ 04/ 30"
     const asOfParts = endDate.split('-');
@@ -7179,16 +7313,17 @@ export class FinancialService {
 
       const mapping = receiptMappings.find((m) => m.fund_category_id === fcatId);
 
-      const priorRes = db.prepare(`
-        SELECT COALESCE(SUM(fr.amount_cents), 0) as prior_sum
-        FROM fund_receipts fr
-        LEFT JOIN funds f ON fr.fund_id = f.id
-        WHERE COALESCE(fr.fund_category_id, f.fund_category_id) = ?
-          AND fr.financial_year_id = ?
-          AND fr.status NOT IN ('cancelled', 'reversed')
-          AND fr.receipt_date >= ?
-          AND fr.receipt_date < ?
-      `).get(fcatId, params.financialYearId, fy.start_date, startDate) as any;
+      const priorRes = isFirstPeriod
+        ? { prior_sum: 0 }
+        : (db.prepare(`
+            SELECT COALESCE(SUM(fr.amount_cents), 0) as prior_sum
+            FROM fund_receipts fr
+            LEFT JOIN funds f ON fr.fund_id = f.id
+            WHERE COALESCE(fr.fund_category_id, f.fund_category_id) = ?
+              AND fr.financial_year_id = ?
+              AND fr.status NOT IN ('cancelled', 'reversed')
+              AND fr.receipt_date < ?
+          `).get(fcatId, params.financialYearId, startDate) as any);
       const priorCents = Number(priorRes?.prior_sum || 0);
 
       const currRes = db.prepare(`
@@ -7198,9 +7333,12 @@ export class FinancialService {
         WHERE COALESCE(fr.fund_category_id, f.fund_category_id) = ?
           AND fr.financial_year_id = ?
           AND fr.status NOT IN ('cancelled', 'reversed')
-          AND fr.receipt_date >= ?
-          AND fr.receipt_date <= ?
-      `).get(fcatId, params.financialYearId, startDate, endDate) as any;
+          ${isFirstPeriod ? 'AND fr.receipt_date <= ?' : 'AND fr.receipt_date >= ? AND fr.receipt_date <= ?'}
+      `).get(
+        ...(isFirstPeriod
+          ? [fcatId, params.financialYearId, endDate]
+          : [fcatId, params.financialYearId, startDate, endDate])
+      ) as any;
       const currCents = Number(currRes?.curr_sum || 0);
 
       const estimateCents = Number(mapping?.estimated_amount_cents || 0);
@@ -7226,20 +7364,42 @@ export class FinancialService {
     }
 
     // Check unclassified receipts (not in any fund category)
-    const unclassRcpt = db.prepare(`
-      SELECT
-        COALESCE(SUM(CASE WHEN fr.receipt_date >= ? AND fr.receipt_date < ? THEN fr.amount_cents ELSE 0 END), 0) as prior_sum,
-        COALESCE(SUM(CASE WHEN fr.receipt_date >= ? AND fr.receipt_date <= ? THEN fr.amount_cents ELSE 0 END), 0) as curr_sum
-      FROM fund_receipts fr
-      LEFT JOIN funds f ON fr.fund_id = f.id
-      LEFT JOIN fund_categories fc ON COALESCE(fr.fund_category_id, f.fund_category_id) = fc.id
-      WHERE fr.financial_year_id = ?
-        AND fr.status NOT IN ('cancelled', 'reversed')
-        AND fc.id IS NULL
-    `).get(fy.start_date, startDate, startDate, endDate, params.financialYearId) as any;
+    const unclassPrior = isFirstPeriod
+      ? 0
+      : Number(
+          (
+            db.prepare(`
+              SELECT COALESCE(SUM(fr.amount_cents), 0) as prior_sum
+              FROM fund_receipts fr
+              LEFT JOIN funds f ON fr.fund_id = f.id
+              LEFT JOIN fund_categories fc ON COALESCE(fr.fund_category_id, f.fund_category_id) = fc.id
+              WHERE fr.financial_year_id = ?
+                AND fr.status NOT IN ('cancelled', 'reversed')
+                AND fc.id IS NULL
+                AND fr.receipt_date < ?
+            `).get(params.financialYearId, startDate) as any
+          )?.prior_sum || 0
+        );
 
-    const unclassPrior = Number(unclassRcpt?.prior_sum || 0);
-    const unclassCurr = Number(unclassRcpt?.curr_sum || 0);
+    const unclassCurr = Number(
+      (
+        db.prepare(`
+          SELECT COALESCE(SUM(fr.amount_cents), 0) as curr_sum
+          FROM fund_receipts fr
+          LEFT JOIN funds f ON fr.fund_id = f.id
+          LEFT JOIN fund_categories fc ON COALESCE(fr.fund_category_id, f.fund_category_id) = fc.id
+          WHERE fr.financial_year_id = ?
+            AND fr.status NOT IN ('cancelled', 'reversed')
+            AND fc.id IS NULL
+            ${isFirstPeriod ? 'AND fr.receipt_date <= ?' : 'AND fr.receipt_date >= ? AND fr.receipt_date <= ?'}
+        `).get(
+          ...(isFirstPeriod
+            ? [params.financialYearId, endDate]
+            : [params.financialYearId, startDate, endDate])
+        ) as any
+      )?.curr_sum || 0
+    );
+
     if (unclassPrior > 0 || unclassCurr > 0) {
       totalReceiptPriorCents += unclassPrior;
       totalReceiptCurrCents += unclassCurr;
@@ -7264,72 +7424,68 @@ export class FinancialService {
     let totalPaymentPriorCents = 0;
     let totalPaymentCurrCents = 0;
 
-    // Directly query budget categories from Actual Budget Page that have allocations or transactions
-    const budgetCategories = db.prepare(`
-      SELECT bc.id, bc.category_code,
-             COALESCE(bc.name_si, bc.name, bc.name_en) as label_si,
-             COALESCE(bc.name, bc.name_en) as label_en,
-             bc.parent_id,
-             p.category_code as parent_code,
-             COALESCE(fa.allocated_amount_cents, 0) as allocated_amount_cents
-      FROM budget_categories bc
-      LEFT JOIN budget_categories p ON bc.parent_id = p.id
-      LEFT JOIN financial_year_budget_allocations fa ON bc.id = fa.category_id AND fa.financial_year_id = ?
+    // Directly query Main Categories aggregating all their subcategories' allocations and expenses
+    const mainCategoriesQuery = `
+      SELECT
+        m.id,
+        m.category_code,
+        COALESCE(m.name_si, m.name, m.name_en) as label_si,
+        COALESCE(m.name, m.name_en) as label_en,
+        COALESCE(alloc.total_alloc_cents, 0) as allocated_amount_cents,
+        COALESCE(exp.prior_cents, 0) as prior_cumulative_cents,
+        COALESCE(exp.curr_cents, 0) as current_period_cents,
+        (COALESCE(exp.prior_cents, 0) + COALESCE(exp.curr_cents, 0)) as total_cumulative_cents
+      FROM budget_categories m
       LEFT JOIN (
-        SELECT e.category_id, COUNT(*) as tx_count
+        SELECT COALESCE(bc.parent_id, bc.id) as main_id,
+               SUM(fa.allocated_amount_cents) as total_alloc_cents
+        FROM financial_year_budget_allocations fa
+        INNER JOIN budget_categories bc ON fa.category_id = bc.id
+        WHERE fa.financial_year_id = ?
+        GROUP BY COALESCE(bc.parent_id, bc.id)
+      ) alloc ON m.id = alloc.main_id
+      LEFT JOIN (
+        SELECT COALESCE(bc.parent_id, bc.id) as main_id,
+               COALESCE(SUM(CASE WHEN ${isFirstPeriod ? '1=0' : 'e.expense_date < ?'} THEN e.amount_cents ELSE 0 END), 0) as prior_cents,
+               COALESCE(SUM(CASE WHEN ${isFirstPeriod ? 'e.expense_date <= ?' : 'e.expense_date >= ? AND e.expense_date <= ?'} THEN e.amount_cents ELSE 0 END), 0) as curr_cents
         FROM expenses e
+        INNER JOIN budget_categories bc ON e.category_id = bc.id
         WHERE e.financial_year_id = ?
           AND e.status IN ('approved', 'paid')
-        GROUP BY e.category_id
-      ) active_tx ON bc.id = active_tx.category_id
-      WHERE (fa.id IS NOT NULL OR active_tx.tx_count > 0)
-      ORDER BY COALESCE(p.category_code, bc.category_code, '') ASC, COALESCE(bc.category_code, '') ASC
-    `).all(params.financialYearId, params.financialYearId) as any[];
+        GROUP BY COALESCE(bc.parent_id, bc.id)
+      ) exp ON m.id = exp.main_id
+      WHERE m.parent_id IS NULL
+        AND (alloc.total_alloc_cents > 0 OR exp.prior_cents > 0 OR exp.curr_cents > 0)
+      ORDER BY m.category_code ASC, m.id ASC
+    `;
+
+    const queryParams = isFirstPeriod
+      ? [params.financialYearId, endDate, params.financialYearId]
+      : [params.financialYearId, startDate, startDate, endDate, params.financialYearId];
+
+    const budgetCategories = db.prepare(mainCategoriesQuery).all(...queryParams) as any[];
 
     for (const cat of budgetCategories) {
       const customMap = mappings.find((m) => m.budget_category_id === cat.id);
 
       const allocCents = Number(cat.allocated_amount_cents || 0);
-
-      const priorRes = db.prepare(`
-        SELECT COALESCE(SUM(amount_cents), 0) as prior_sum
-        FROM expenses
-        WHERE category_id = ?
-          AND financial_year_id = ?
-          AND status IN ('approved', 'paid')
-          AND expense_date >= ?
-          AND expense_date < ?
-      `).get(cat.id, params.financialYearId, fy.start_date, startDate) as any;
-      const priorCents = Number(priorRes?.prior_sum || 0);
-
-      const currRes = db.prepare(`
-        SELECT COALESCE(SUM(amount_cents), 0) as curr_sum
-        FROM expenses
-        WHERE category_id = ?
-          AND financial_year_id = ?
-          AND status IN ('approved', 'paid')
-          AND expense_date >= ?
-          AND expense_date <= ?
-      `).get(cat.id, params.financialYearId, startDate, endDate) as any;
-      const currCents = Number(currRes?.curr_sum || 0);
-
-      const totalCumulativeCents = priorCents + currCents;
+      const priorCents = Number(cat.prior_cumulative_cents || 0);
+      const currCents = Number(cat.current_period_cents || 0);
+      const totalCumulativeCents = Number(cat.total_cumulative_cents || 0);
 
       totalPaymentAllocCents += allocCents;
       totalPaymentPriorCents += priorCents;
       totalPaymentCurrCents += currCents;
 
       const isCapital =
-        cat.parent_id === 5 ||
-        cat.id === 5 ||
-        (cat.category_code && cat.category_code.startsWith('20')) ||
+        (cat.category_code && (cat.category_code.startsWith('20') || cat.category_code === '200')) ||
         (cat.label_en && cat.label_en.toLowerCase().includes('capital')) ||
         (cat.label_si && cat.label_si.includes('ප්‍රාග්ධන'));
 
       const rowObj: PeriodicStatementRow = {
-        report_code: customMap?.report_code || cat.category_code || '',
-        label_si: customMap?.label_si || cat.label_si,
-        label_en: customMap?.label_en || cat.label_en,
+        report_code: cat.category_code || customMap?.report_code || '',
+        label_si: cat.label_si || customMap?.label_si || '',
+        label_en: cat.label_en || customMap?.label_en || '',
         category_id: cat.id,
         category_code: cat.category_code || null,
         annual_estimate_cents: allocCents,
@@ -7346,19 +7502,40 @@ export class FinancialService {
     }
 
     // Check unclassified expenses
-    const unclassExp = db.prepare(`
-      SELECT
-        COALESCE(SUM(CASE WHEN e.expense_date >= ? AND e.expense_date < ? THEN e.amount_cents ELSE 0 END), 0) as prior_sum,
-        COALESCE(SUM(CASE WHEN e.expense_date >= ? AND e.expense_date <= ? THEN e.amount_cents ELSE 0 END), 0) as curr_sum
-      FROM expenses e
-      LEFT JOIN budget_categories bc ON e.category_id = bc.id
-      WHERE e.financial_year_id = ?
-        AND e.status IN ('approved', 'paid')
-        AND (e.category_id IS NULL OR bc.id IS NULL)
-    `).get(fy.start_date, startDate, startDate, endDate, params.financialYearId) as any;
+    const unclassExpPrior = isFirstPeriod
+      ? 0
+      : Number(
+          (
+            db.prepare(`
+              SELECT COALESCE(SUM(e.amount_cents), 0) as prior_sum
+              FROM expenses e
+              LEFT JOIN budget_categories bc ON e.category_id = bc.id
+              WHERE e.financial_year_id = ?
+                AND e.status IN ('approved', 'paid')
+                AND (e.category_id IS NULL OR bc.id IS NULL)
+                AND e.expense_date < ?
+            `).get(params.financialYearId, startDate) as any
+          )?.prior_sum || 0
+        );
 
-    const unclassExpPrior = Number(unclassExp?.prior_sum || 0);
-    const unclassExpCurr = Number(unclassExp?.curr_sum || 0);
+    const unclassExpCurr = Number(
+      (
+        db.prepare(`
+          SELECT COALESCE(SUM(e.amount_cents), 0) as curr_sum
+          FROM expenses e
+          LEFT JOIN budget_categories bc ON e.category_id = bc.id
+          WHERE e.financial_year_id = ?
+            AND e.status IN ('approved', 'paid')
+            AND (e.category_id IS NULL OR bc.id IS NULL)
+            ${isFirstPeriod ? 'AND e.expense_date <= ?' : 'AND e.expense_date >= ? AND e.expense_date <= ?'}
+        `).get(
+          ...(isFirstPeriod
+            ? [params.financialYearId, endDate]
+            : [params.financialYearId, startDate, endDate])
+        ) as any
+      )?.curr_sum || 0
+    );
+
     if (unclassExpPrior > 0 || unclassExpCurr > 0) {
       totalPaymentPriorCents += unclassExpPrior;
       totalPaymentCurrCents += unclassExpCurr;

@@ -562,143 +562,58 @@ export const BudgetManagementView: React.FC = () => {
             </div>
           </CardContent>
         </Card>
-      ) : (
-        <>
-          {/* Executive KPI Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <Card className="border-l-4 border-l-emerald-500 shadow-xs">
-              <CardContent className="p-3.5 space-y-1">
-                <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider flex items-center justify-between">
-                  <span>{t('budget.totalAllocated', 'Total Budget')}</span>
-                  <Wallet className="w-3.5 h-3.5 text-zinc-400" />
-                </span>
-                <div className="text-xl font-bold font-mono text-zinc-900 dark:text-zinc-100">
-                  Rs. {totalAllocatedFormatted}
-                </div>
-              </CardContent>
-            </Card>
+      ) : null}
 
-            <Card className="border-l-4 border-l-amber-500 shadow-xs">
-              <CardContent className="p-3.5 space-y-1">
-                <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider flex items-center justify-between">
-                  <span>{t('budget.totalSpent', 'Total Spent')}</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-amber-500" />
-                </span>
-                <div className="text-xl font-bold font-mono text-amber-600 dark:text-amber-400 flex items-center justify-between">
-                  <span>Rs. {totalSpentFormatted}</span>
-                  <span className="text-xs font-mono font-medium text-zinc-400">
-                    {overallBurnRate}%
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-l-4 border-l-blue-500 shadow-xs">
-              <CardContent className="p-3.5 space-y-1">
-                <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider flex items-center justify-between">
-                  <span>{t('budget.totalRemaining', 'Remaining Balance')}</span>
-                  <ArrowDownRight className="w-3.5 h-3.5 text-blue-500" />
-                </span>
-                <div
-                  className={`text-xl font-bold font-mono ${
-                    totalRemainingCents < 0
-                      ? 'text-red-600 dark:text-red-400'
-                      : 'text-emerald-600 dark:text-emerald-400'
-                  }`}
-                >
-                  Rs. {totalRemainingFormatted}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-l-4 border-l-purple-500 shadow-xs">
-              <CardContent className="p-3.5 space-y-1">
-                <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider flex items-center justify-between">
-                  <span>Categories</span>
-                  <Layers className="w-3.5 h-3.5 text-purple-500" />
-                </span>
-                <div className="text-xl font-bold font-mono text-zinc-900 dark:text-zinc-100">
-                  {groupedAllocations.length} Main • {totalSubcategoriesCount} Sub
-                </div>
-              </CardContent>
-            </Card>
+      {/* Interactive Hierarchical Allocations & Spending Table */}
+      <Card className="shadow-xs">
+        <CardHeader className="py-3 px-4 border-b border-zinc-100 dark:border-zinc-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center space-x-2">
+            <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+              Budget Allocations
+            </span>
+            <div className="flex items-center space-x-2 text-[11px] text-zinc-400">
+              <span>•</span>
+              <button
+                type="button"
+                onClick={expandAll}
+                className="hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
+              >
+                Expand All
+              </button>
+              <span>/</span>
+              <button
+                type="button"
+                onClick={collapseAll}
+                className="hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
+              >
+                Collapse All
+              </button>
+            </div>
           </div>
 
-          {/* Interactive Hierarchical Allocations & Spending Table */}
-          <Card className="shadow-xs">
-            <CardHeader className="py-3 px-4 border-b border-zinc-100 dark:border-zinc-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div className="flex items-center space-x-2">
-                <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                  Budget Allocations
-                </span>
-                <div className="flex items-center space-x-2 text-[11px] text-zinc-400">
-                  <span>•</span>
-                  <button
-                    type="button"
-                    onClick={expandAll}
-                    className="hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
-                  >
-                    Expand All
-                  </button>
-                  <span>/</span>
-                  <button
-                    type="button"
-                    onClick={collapseAll}
-                    className="hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
-                  >
-                    Collapse All
-                  </button>
-                </div>
-              </div>
+          {/* Search Control */}
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-zinc-400" />
+            <input
+              type="text"
+              placeholder="Search categories..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="h-8 pl-8 pr-7 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-900 dark:focus:ring-zinc-100 w-full sm:w-64"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 top-2 text-zinc-400 hover:text-zinc-600"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </CardHeader>
 
-              {/* Search & Filter Controls */}
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-zinc-400" />
-                  <input
-                    type="text"
-                    placeholder="Search categories..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="h-8 pl-8 pr-7 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-900 dark:focus:ring-zinc-100 w-full sm:w-56"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery('')}
-                      className="absolute right-2 top-2 text-zinc-400 hover:text-zinc-600"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex items-center space-x-1 overflow-x-auto text-xs">
-                  {(
-                    [
-                      { id: 'all', label: 'All' },
-                      { id: 'healthy', label: '< 80%' },
-                      { id: 'warning', label: '≥ 80%' },
-                      { id: 'exhausted', label: '100%' },
-                    ] as const
-                  ).map((f) => (
-                    <button
-                      key={f.id}
-                      onClick={() => setFilterMode(f.id)}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all ${
-                        filterMode === f.id
-                          ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 font-semibold shadow-xs'
-                          : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-400'
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </CardHeader>
-
-            <CardContent className="p-0">
+        <CardContent className="p-0">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
@@ -833,7 +748,11 @@ export const BudgetManagementView: React.FC = () => {
                                   <tr
                                     key={alloc.category_id}
                                     onClick={() => handleOpenCategoryTransactions(alloc)}
-                                    className="hover:bg-zinc-50 dark:hover:bg-zinc-900/40 cursor-pointer transition-colors"
+                                    className={`cursor-pointer transition-colors hover:bg-zinc-100/70 dark:hover:bg-zinc-800/60 ${
+                                      subIdx % 2 === 1
+                                        ? 'bg-zinc-50/70 dark:bg-zinc-900/40'
+                                        : 'bg-white dark:bg-zinc-950'
+                                    }`}
                                   >
                                     <td className="py-2.5 px-4 text-center text-zinc-400 font-mono text-[11px]">
                                       {subIdx + 1}
@@ -935,7 +854,7 @@ export const BudgetManagementView: React.FC = () => {
               </div>
 
               {/* Grand Total Summary Footer */}
-              <div className="p-4 bg-zinc-50 dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800 grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs font-semibold">
+              <div className="p-3.5 px-5 bg-zinc-50 dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs font-semibold">
                 <div className="flex items-center justify-between sm:justify-start sm:space-x-2">
                   <span className="text-zinc-500 font-medium">{t('budget.totalAllocated', 'Total Budget')}:</span>
                   <span className="font-mono text-zinc-900 dark:text-zinc-100 font-bold">
@@ -944,12 +863,13 @@ export const BudgetManagementView: React.FC = () => {
                 </div>
                 <div className="flex items-center justify-between sm:justify-start sm:space-x-2">
                   <span className="text-zinc-500 font-medium">{t('budget.totalSpent', 'Total Spent')}:</span>
-                  <span className="font-mono text-amber-600 dark:text-amber-400 font-bold">
-                    Rs. {totalSpentFormatted}
+                  <span className="font-mono text-amber-600 dark:text-amber-400 font-bold flex items-center space-x-1.5">
+                    <span>Rs. {totalSpentFormatted}</span>
+                    <span className="text-[11px] font-normal text-zinc-400">({overallBurnRate}%)</span>
                   </span>
                 </div>
                 <div className="flex items-center justify-between sm:justify-start sm:space-x-2">
-                  <span className="text-zinc-500 font-medium">{t('budget.totalRemaining', 'Net Remaining')}:</span>
+                  <span className="text-zinc-500 font-medium">{t('budget.totalRemaining', 'Remaining Balance')}:</span>
                   <span
                     className={`font-mono font-bold ${
                       totalRemainingCents < 0
@@ -961,16 +881,14 @@ export const BudgetManagementView: React.FC = () => {
                   </span>
                 </div>
                 <div className="flex items-center justify-between sm:justify-start sm:space-x-2">
-                  <span className="text-zinc-500 font-medium">{t('budget.utilization', 'Overall Burn')}:</span>
-                  <span className="font-mono text-blue-600 dark:text-blue-400 font-bold">
-                    {overallBurnRate}%
+                  <span className="text-zinc-500 font-medium">Categories:</span>
+                  <span className="font-mono text-zinc-900 dark:text-zinc-100 font-bold">
+                    {groupedAllocations.length} Main • {totalSubcategoriesCount} Sub
                   </span>
                 </div>
               </div>
             </CardContent>
           </Card>
-        </>
-      )}
 
       {/* Budget Reallocation / Transfer Modal */}
       <Modal

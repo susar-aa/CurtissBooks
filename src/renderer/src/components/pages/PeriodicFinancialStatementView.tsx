@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -45,7 +46,7 @@ export const PeriodicFinancialStatementView: React.FC<PeriodicFinancialStatement
   currentUser,
   permissions = [],
 }) => {
-  const { t } = useTranslation('finance');
+  const { t, i18n } = useTranslation('finance');
   const { success, error: toastError, warning } = useToast();
 
   const canManage =
@@ -457,6 +458,15 @@ export const PeriodicFinancialStatementView: React.FC<PeriodicFinancialStatement
       'පෙර සිව්මස් එකතුව සමග මුළු වියදම් එකතුව (රු)',
     ]);
 
+    const getCategoryLabel = (item: any) => {
+      if (!item) return '';
+      return (
+        item.category_code && item.category_code !== 'OTHER'
+          ? item.category_code
+          : item.report_code || item.category_code || item.label_si || item.label_en || ''
+      ).trim();
+    };
+
     // Row 1: Opening Balance on Left, First Expense on Right
     const allExpenses = [
       ...reportData.recurrent_expense_rows,
@@ -469,7 +479,7 @@ export const PeriodicFinancialStatementView: React.FC<PeriodicFinancialStatement
       '',
       '',
       reportData.opening_balance_cents / 100,
-      firstExp ? (firstExp.report_code || firstExp.category_code || '') : '',
+      getCategoryLabel(firstExp),
       firstExp ? (firstExp.annual_estimate_cents ? firstExp.annual_estimate_cents / 100 : '') : '',
       firstExp ? (firstExp.prior_cumulative_cents ? firstExp.prior_cumulative_cents / 100 : '') : '',
       firstExp ? (firstExp.current_period_cents ? firstExp.current_period_cents / 100 : '') : '',
@@ -484,12 +494,12 @@ export const PeriodicFinancialStatementView: React.FC<PeriodicFinancialStatement
       const right = rightSideList[i];
 
       sheetData.push([
-        left ? (left.report_code || left.category_code || '') : '',
+        getCategoryLabel(left),
         left ? (left.annual_estimate_cents ? left.annual_estimate_cents / 100 : '') : '',
         left ? (left.prior_cumulative_cents ? left.prior_cumulative_cents / 100 : '') : '',
         left ? (left.current_period_cents ? left.current_period_cents / 100 : '') : '',
         left ? (left.total_cumulative_cents ? left.total_cumulative_cents / 100 : '') : '',
-        right ? (right.report_code || right.category_code || '') : '',
+        getCategoryLabel(right),
         right ? (right.annual_estimate_cents ? right.annual_estimate_cents / 100 : '') : '',
         right ? (right.prior_cumulative_cents ? right.prior_cumulative_cents / 100 : '') : '',
         right ? (right.current_period_cents ? right.current_period_cents / 100 : '') : '',
@@ -541,6 +551,20 @@ export const PeriodicFinancialStatementView: React.FC<PeriodicFinancialStatement
     if (cents === undefined || cents === null) return '-';
     if (cents === 0 && emptyZero) return '-';
     return (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+
+  const renderCategoryCell = (item: any) => {
+    if (!item) return '';
+    const code = (
+      item.category_code && item.category_code !== 'OTHER'
+        ? item.category_code
+        : item.report_code || item.category_code || item.label_si || item.label_en || ''
+    ).trim();
+    return (
+      <span className="font-mono font-bold text-zinc-900 dark:text-zinc-100">
+        {code}
+      </span>
+    );
   };
 
   return (
@@ -782,11 +806,7 @@ export const PeriodicFinancialStatementView: React.FC<PeriodicFinancialStatement
                     </td>
 
                     <td className="border-r border-b border-zinc-900 px-2 py-1 font-medium">
-                      {firstExp ? (
-                        <span className="font-bold">{firstExp.report_code || firstExp.category_code}</span>
-                      ) : (
-                        ''
-                      )}
+                      {renderCategoryCell(firstExp)}
                     </td>
                     <td className="border-r border-b border-zinc-900 px-2 py-1 text-right font-mono">
                       {firstExp ? fmt(firstExp.annual_estimate_cents, true) : ''}
@@ -820,14 +840,15 @@ export const PeriodicFinancialStatementView: React.FC<PeriodicFinancialStatement
                   const right = rightSide[i];
 
                   rows.push(
-                    <tr key={`row-${i}`} className="hover:bg-zinc-50/50">
+                    <tr
+                      key={`row-${i}`}
+                      className={`hover:bg-zinc-100/60 transition-colors ${
+                        i % 2 === 1 ? 'bg-zinc-50/70 dark:bg-zinc-900/40' : 'bg-white dark:bg-zinc-950'
+                      }`}
+                    >
                       {/* Left: Receipts */}
                       <td className="border-r border-b border-zinc-900 px-2 py-1 font-medium">
-                        {left ? (
-                          <span className="font-bold">{left.report_code || left.category_code}</span>
-                        ) : (
-                          ''
-                        )}
+                        {renderCategoryCell(left)}
                       </td>
                       <td className="border-r border-b border-zinc-900 px-2 py-1 text-right font-mono">
                         {left ? fmt(left.annual_estimate_cents, true) : ''}
@@ -844,11 +865,7 @@ export const PeriodicFinancialStatementView: React.FC<PeriodicFinancialStatement
 
                       {/* Right: Payments */}
                       <td className="border-r border-b border-zinc-900 px-2 py-1 font-medium">
-                        {right ? (
-                          <span className="font-bold">{right.report_code || right.category_code}</span>
-                        ) : (
-                          ''
-                        )}
+                        {renderCategoryCell(right)}
                       </td>
                       <td className="border-r border-b border-zinc-900 px-2 py-1 text-right font-mono">
                         {right ? fmt(right.annual_estimate_cents, true) : ''}

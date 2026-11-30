@@ -30,6 +30,7 @@ import { Modal } from '../ui/Modal';
 import { Input } from '../ui/Input';
 import { useToast } from '../ui/Toast';
 import { Expense, BudgetCategory, Fund, BankAccount, FinancialYear } from '../../../shared/types/finance';
+import { cn } from '../../lib/utils';
 
 const EXPENSES_PAGE_SIZE = 15;
 
@@ -80,7 +81,6 @@ export const ExpenseManagementView: React.FC<ExpenseManagementViewProps> = ({ on
   const [formDesc, setFormDesc] = useState('');
   const [formAmount, setFormAmount] = useState('');
   const [formMethod, setFormMethod] = useState<'cash' | 'bank' | 'cheque'>('cash');
-  const [formRef, setFormRef] = useState('');
   const [formChequeNo, setFormChequeNo] = useState('');
   const [formChequeDate, setFormChequeDate] = useState(new Date().toISOString().split('T')[0]);
 
@@ -271,8 +271,13 @@ export const ExpenseManagementView: React.FC<ExpenseManagementViewProps> = ({ on
       return;
     }
     if (formMethod === 'cheque') {
-      if (!formChequeNo.trim()) {
+      const cleanCheque = formChequeNo.trim();
+      if (!cleanCheque) {
         toastError('Validation Error', 'Please enter the cheque number.');
+        return;
+      }
+      if (!/^\d{6}$/.test(cleanCheque)) {
+        toastError('Validation Error', 'Cheque number must be exactly 6 digits (e.g. 126534).');
         return;
       }
     }
@@ -291,7 +296,7 @@ export const ExpenseManagementView: React.FC<ExpenseManagementViewProps> = ({ on
         amount_cents: cents,
         payment_method: formMethod,
         bank_account_id: (formMethod === 'bank' || formMethod === 'cheque') ? singleBankId : null,
-        reference_no: formRef.trim() || undefined,
+        reference_no: formMethod === 'cheque' ? `CHQ-${formChequeNo.trim()}` : undefined,
         cheque_number: formMethod === 'cheque' ? formChequeNo.trim() : undefined,
         cheque_date: formMethod === 'cheque' ? formChequeDate : undefined,
       });
@@ -301,7 +306,6 @@ export const ExpenseManagementView: React.FC<ExpenseManagementViewProps> = ({ on
         setModalOpen(false);
         setFormDesc('');
         setFormAmount('');
-        setFormRef('');
         setFormChequeNo('');
         setFormChequeDate(new Date().toISOString().split('T')[0]);
         loadData();
@@ -726,9 +730,9 @@ export const ExpenseManagementView: React.FC<ExpenseManagementViewProps> = ({ on
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
         title={tFinance('expenses.modalTitle')}
-        maxWidth="xl"
+        maxWidth="lg"
         footer={
-          <>
+          <div className="flex items-center justify-end space-x-2.5 w-full">
             <Button variant="outline" type="button" onClick={() => setModalOpen(false)}>
               {tFinance('expenses.cancel')}
             </Button>
@@ -736,14 +740,22 @@ export const ExpenseManagementView: React.FC<ExpenseManagementViewProps> = ({ on
               type="submit"
               form="expense-voucher-form"
               isLoading={submitting}
-              disabled={categories.length === 0 || !formCategoryId}
+              disabled={
+                categories.length === 0 ||
+                !formCategoryId ||
+                !formAmount ||
+                parseFloat(formAmount) <= 0 ||
+                !formDesc.trim() ||
+                (formMethod === 'cheque' && formChequeNo.length !== 6)
+              }
             >
+              <CheckCircle2 className="w-4 h-4 mr-1.5" />
               {tFinance('expenses.postBtn')}
             </Button>
-          </>
+          </div>
         }
       >
-        <form id="expense-voucher-form" onSubmit={handleCreateExpense} className="space-y-3.5 text-xs">
+        <form id="expense-voucher-form" onSubmit={handleCreateExpense} className="space-y-4 text-xs">
           {subcategories.length === 0 && (
             <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg text-xs text-amber-800 dark:text-amber-200 flex items-start space-x-2">
               <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" />
@@ -758,29 +770,45 @@ export const ExpenseManagementView: React.FC<ExpenseManagementViewProps> = ({ on
 
           {/* Row 1: Expense Date & Amount */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <Input
-              label={tFinance('expenses.expenseDate')}
-              type="date"
-              value={formDate}
-              onChange={(e) => setFormDate(e.target.value)}
-              required
-            />
-            <Input
-              label={tFinance('expenses.amountLkr')}
-              type="number"
-              step="0.01"
-              value={formAmount}
-              onChange={(e) => setFormAmount(e.target.value)}
-              placeholder="0.00"
-              required
-            />
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                {tFinance('expenses.expenseDate')} *
+              </label>
+              <input
+                type="date"
+                value={formDate}
+                onChange={(e) => setFormDate(e.target.value)}
+                className="w-full h-9.5 px-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100"
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                {tFinance('expenses.amountLkr')} *
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-2.5 text-xs font-bold text-zinc-400 select-none">
+                  Rs.
+                </span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  value={formAmount}
+                  onChange={(e) => setFormAmount(e.target.value)}
+                  placeholder="0.00"
+                  className="w-full h-9.5 pl-9 pr-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-mono font-medium text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100"
+                  required
+                />
+              </div>
+            </div>
           </div>
 
           {/* Budget Subcategory Selector (Subcategories only) */}
           <div className="space-y-1 relative" ref={catDropdownRef}>
             <div className="flex items-center justify-between text-xs font-semibold text-zinc-700 dark:text-zinc-300">
               <div className="flex items-center space-x-1.5">
-                <span>Budget Subcategory</span>
+                <span>Budget Subcategory *</span>
                 <span className="text-[10px] text-zinc-400 font-normal">({tFinance('expenses.useKeysHint')})</span>
               </div>
             </div>
@@ -875,13 +903,13 @@ export const ExpenseManagementView: React.FC<ExpenseManagementViewProps> = ({ on
                 tabIndex={0}
                 onKeyDown={handleCatKeyDown}
                 onClick={() => setCatDropdownOpen(true)}
-                className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 cursor-pointer flex items-center justify-between text-xs hover:border-zinc-300 dark:hover:border-zinc-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500/20"
+                className="w-full min-h-[46px] px-3.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 cursor-pointer flex items-center justify-between text-xs hover:border-zinc-300 dark:hover:border-zinc-700 focus:outline-hidden focus:ring-2 focus:ring-zinc-900/10 dark:focus:ring-zinc-100/10 transition-colors"
               >
                 {selectedCategory ? (
                   <div className="flex items-center justify-between w-full pr-2">
                     <div className="flex flex-col">
                       <div className="font-semibold text-zinc-900 dark:text-zinc-100 flex items-center space-x-2">
-                        <span className="font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 text-[11px]">
+                        <span className="font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[11px] font-bold">
                           {selectedCategory.category_code}
                         </span>
                         <span>{i18n.language === 'si' && selectedCategory.name_si ? selectedCategory.name_si : selectedCategory.name_en}</span>
@@ -935,76 +963,127 @@ export const ExpenseManagementView: React.FC<ExpenseManagementViewProps> = ({ on
               value={formDesc}
               onChange={(e) => setFormDesc(e.target.value)}
               placeholder="Describe reason, scope, and particulars of this payment..."
-              className="w-full p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-900 dark:focus:ring-zinc-100 resize-none"
+              className="w-full p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100 resize-none transition-all"
               required
             />
           </div>
 
-          {/* Row 4: Payment Method & Reference */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">{tFinance('expenses.paymentMethod')}</label>
-              <select
-                value={formMethod}
-                onChange={(e) => setFormMethod(e.target.value as any)}
-                className="w-full h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs text-zinc-900 dark:text-zinc-100 font-medium"
+          {/* Row 4: Payment Method (Modern Segmented Pills) */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              {tFinance('expenses.paymentMethod')}
+            </label>
+            <div className="grid grid-cols-3 gap-1.5 p-1 bg-zinc-100 dark:bg-zinc-800/70 rounded-xl border border-zinc-200/60 dark:border-zinc-700/60">
+              <button
+                type="button"
+                onClick={() => setFormMethod('cash')}
+                className={cn(
+                  'flex items-center justify-center py-2 px-3 rounded-lg text-xs font-medium transition-all select-none',
+                  formMethod === 'cash'
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs font-semibold'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+                )}
               >
-                <option value="cash">{tCommon('paymentMethods.cash')}</option>
-                <option value="bank">{tCommon('paymentMethods.bank')}</option>
-                <option value="cheque">{tCommon('paymentMethods.cheque')}</option>
-              </select>
+                <Wallet className="w-3.5 h-3.5 mr-1.5 text-amber-500" />
+                {tCommon('paymentMethods.cash')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFormMethod('bank')}
+                className={cn(
+                  'flex items-center justify-center py-2 px-3 rounded-lg text-xs font-medium transition-all select-none',
+                  formMethod === 'bank'
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs font-semibold'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+                )}
+              >
+                <Building2 className="w-3.5 h-3.5 mr-1.5 text-blue-500" />
+                {tCommon('paymentMethods.bank')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFormMethod('cheque')}
+                className={cn(
+                  'flex items-center justify-center py-2 px-3 rounded-lg text-xs font-medium transition-all select-none',
+                  formMethod === 'cheque'
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs font-semibold'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+                )}
+              >
+                <CreditCard className="w-3.5 h-3.5 mr-1.5 text-purple-500" />
+                {tCommon('paymentMethods.cheque')}
+              </button>
             </div>
-
-            <Input
-              label={formMethod === 'cheque' ? 'Additional Reference' : 'Receipt / Reference Number'}
-              value={formRef}
-              onChange={(e) => setFormRef(e.target.value)}
-              placeholder={formMethod === 'cheque' ? 'Optional tracking reference' : 'e.g. REF-104928'}
-            />
           </div>
 
-          {/* Payment Method Details (Auto-Bound to Single Operating Account) */}
+          {/* Payment Method Details Cards */}
           {formMethod === 'cash' && (
-            <div className="p-2.5 rounded-lg bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 text-amber-800 dark:text-amber-300 text-xs flex items-center space-x-2">
+            <div className="p-2.5 rounded-lg bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/40 text-amber-900 dark:text-amber-300 text-xs flex items-center space-x-2">
               <Wallet className="w-4 h-4 text-amber-500 shrink-0" />
               <span>Direct cash disbursement debited from institutional <strong>Cash in Hand</strong>.</span>
             </div>
           )}
 
           {formMethod === 'bank' && (
-            <div className="p-2.5 rounded-lg bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/40 text-blue-800 dark:text-blue-300 text-xs flex items-center space-x-2">
+            <div className="p-2.5 rounded-lg bg-blue-50/60 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/40 text-blue-900 dark:text-blue-300 text-xs flex items-center space-x-2">
               <Building2 className="w-4 h-4 text-blue-500 shrink-0" />
               <span>Direct bank payment disbursed from institutional account: <strong>{bankAccounts[0]?.bank_name || 'Commercial Bank'} ({bankAccounts[0]?.account_number || 'Main Account'})</strong></span>
             </div>
           )}
 
           {formMethod === 'cheque' && (
-            <div className="p-3 rounded-lg border border-purple-200 dark:border-purple-900/40 bg-purple-50/40 dark:bg-purple-950/20 space-y-2.5">
-              <div className="flex items-center justify-between text-xs font-semibold text-purple-800 dark:text-purple-300">
+            <div className="p-3.5 rounded-xl border border-purple-200 dark:border-purple-900/50 bg-purple-50/40 dark:bg-purple-950/20 space-y-3">
+              <div className="flex items-center justify-between text-xs font-semibold text-purple-900 dark:text-purple-200">
                 <div className="flex items-center space-x-2">
                   <CreditCard className="w-4 h-4 text-purple-600 dark:text-purple-400" />
                   <span>Cheque Issuance Details (Auto-tracks in Cheque Management)</span>
                 </div>
-                <span className="text-[11px] font-normal text-purple-700 dark:text-purple-400">
+                <span className="text-[11px] font-normal text-purple-700 dark:text-purple-300">
                   Drawn on: <strong>{bankAccounts[0]?.bank_name || 'Commercial Bank'} ({bankAccounts[0]?.account_number || 'Main Account'})</strong>
                 </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Input
-                  label="Cheque Number *"
-                  value={formChequeNo}
-                  onChange={(e) => setFormChequeNo(e.target.value)}
-                  placeholder="e.g. CHQ-104928"
-                  required
-                />
-                <Input
-                  type="date"
-                  label="Cheque Date *"
-                  value={formChequeDate}
-                  onChange={(e) => setFormChequeDate(e.target.value)}
-                  required
-                />
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                      Cheque Number *
+                    </label>
+                    <span className={cn(
+                      'text-[10px] font-mono font-medium',
+                      formChequeNo.length === 6 ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-zinc-400'
+                    )}>
+                      {formChequeNo.length === 6 ? '✓ 6 digits' : `${formChequeNo.length}/6 digits`}
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    value={formChequeNo}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/\D/g, '').slice(0, 6);
+                      setFormChequeNo(val);
+                    }}
+                    placeholder="e.g. 126534"
+                    className="w-full h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-mono tracking-widest text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 placeholder:tracking-normal focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    Cheque Date *
+                  </label>
+                  <input
+                    type="date"
+                    value={formChequeDate}
+                    onChange={(e) => setFormChequeDate(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                    required
+                  />
+                </div>
               </div>
             </div>
           )}
